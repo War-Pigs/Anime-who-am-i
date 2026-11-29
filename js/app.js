@@ -1,6 +1,6 @@
-import { createNet } from './net.js?v=12';
-import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=12';
-import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=12';
+import { createNet } from './net.js?v=13';
+import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=13';
+import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=13';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -384,10 +384,11 @@ function renderStage(el, list, mode, turn) {
     let ck, html;
     if (mode === 'lobby') { ck = 'q'; html = '<span class="qm">?</span>'; }
     else if (!c) { ck = 'ld'; html = '<span class="ld"></span>'; }
-    else if (!reveal) { ck = 'q'; html = '<span class="qm">?</span>'; }
-    else { ck = 'c' + c.id; html = safeUrl(c.img) ? `<img src="${esc(safeUrl(c.img))}" alt="${esc(c.name)}" title="${esc(c.name)} · ${esc(c.anime)}">` : `<span>${esc(c.name)}</span>`; }
+    else if (!reveal) { ck = 'qo'; html = '<span class="qm">?</span>'; }
+    else { ck = 'c' + c.id; html = safeUrl(c.img) ? `<img src="${esc(safeUrl(c.img))}" alt="${esc(c.name)}" draggable="false">` : `<span>${esc(c.name)}</span>`; }
     const card = slot.querySelector('.card');
-    if (slot.dataset.ck !== ck) { const flip = slot.dataset.ck === 'q' && ck.startsWith('c') && k === pid; slot.dataset.ck = ck; card.innerHTML = html; card.classList.remove('flip'); if (flip) { void card.offsetWidth; card.classList.add('flip'); } }
+    if (slot.dataset.ck !== ck) {
+      setCardInfo(card, ck.startsWith('c') ? c : null, ck === 'qo'); const flip = slot.dataset.ck === 'qo' && ck.startsWith('c') && k === pid; slot.dataset.ck = ck; card.innerHTML = html; card.classList.remove('flip'); if (flip) { void card.offsetWidth; card.classList.add('flip'); } }
     slot.querySelector('.tag').textContent = (k === st.info?.host ? '👑 ' : '') + p.name + (k === pid ? ' ' + t('you') : '');
     slot.classList.toggle('me', k === pid);
     slot.classList.toggle('turn', mode === 'playing' && turn === k);
@@ -425,7 +426,8 @@ function playReactions() {
     if (rx.g && (rx.t === 'happy' || rx.t === 'sad')) {
       const gc = document.createElement('div'); gc.className = 'gcard' + (rx.t === 'sad' ? ' wrong' : ' right');
       const u = safeUrl(rx.g.img);
-      gc.innerHTML = `${u ? `<img src="${esc(u)}" alt="">` : '<span class="gq">?</span>'}<b>${esc(rx.g.name)}</b>${rx.t === 'sad' ? '<i aria-hidden="true">✗</i>' : ''}`;
+      setCardInfo(gc, { name: rx.g.name, img: u, anime: rx.g.anime || '' });
+      gc.innerHTML = `${u ? `<img src="${esc(u)}" alt="" draggable="false">` : '<span class="gq">?</span>'}<b>${esc(rx.g.name)}</b>${rx.t === 'sad' ? '<i aria-hidden="true">✗</i>' : ''}`;
       slot.querySelector('.fig').appendChild(gc);
       setTimeout(() => gc.remove(), 4500);
     }
@@ -441,6 +443,73 @@ function confetti(slot) {
 }
 let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => st.code && onState(), 150); });
 
+/* ---------- card hover info + Alt preview (like a tabletop game) ---------- */
+// Hover a card: small info box. Hold Alt (or long-press on touch): big card in the middle of the screen.
+// Your own hidden card carries no data at all, only data-own, so it can only ever show "?".
+function setCardInfo(el, c, own = false) {
+  for (const k of ['cn', 'ca', 'cr', 'ci', 'own']) delete el.dataset[k];
+  if (own) { el.dataset.own = '1'; return; }
+  if (!c) return;
+  el.dataset.cn = c.name || ''; el.dataset.ca = c.anime || ''; if (c.rank) el.dataset.cr = c.rank; el.dataset.ci = safeUrl(c.img);
+}
+function infoAttrs(c) { return `data-cn="${esc(c.name || '')}" data-ca="${esc(c.anime || '')}"${c.rank ? ` data-cr="${+c.rank}"` : ''} data-ci="${esc(safeUrl(c.img))}"`; }
+const tip = document.createElement('div'); tip.className = 'cardTip'; tip.hidden = true; document.body.append(tip);
+const big = document.createElement('div'); big.className = 'cardBig'; big.hidden = true; document.body.append(big);
+let hoverEl = null, altDown = false, lastXY = [0, 0], touchTimer = null, tipTimer = null;
+const infoOf = el => el?.closest?.('[data-cn],[data-own]');
+function fillTip(el) {
+  const touch = matchMedia('(hover: none)').matches;
+  if (el.dataset.own) tip.innerHTML = `<b class="tq">?</b><span>${esc(t('yourCard'))}</span>`;
+  else tip.innerHTML = `<b>${esc(el.dataset.cn)}</b><span>${esc(el.dataset.ca)}${el.dataset.cr ? ' · Top #' + esc(el.dataset.cr) : ''}</span>`;
+  tip.insertAdjacentHTML('beforeend', `<small>${esc(t(touch ? 'tipHintTouch' : 'tipHint'))}</small>`);
+}
+function placeTip(x, y) {
+  const r = tip.getBoundingClientRect(), pad = 14;
+  let L = x + pad, T = y + pad;
+  if (L + r.width > innerWidth - 8) L = x - r.width - pad;
+  if (T + r.height > innerHeight - 8) T = y - r.height - pad;
+  tip.style.left = Math.max(8, L) + 'px'; tip.style.top = Math.max(8, T) + 'px';
+}
+function showBig(el) {
+  if (!el) return;
+  if (el.dataset.own) big.innerHTML = `<div class="bigCard own"><span>?</span></div><p>${esc(t('yourCard'))}</p>`;
+  else big.innerHTML = `<div class="bigCard">${el.dataset.ci ? `<img src="${esc(el.dataset.ci)}" alt="">` : `<span>${esc(el.dataset.cn)}</span>`}</div><p><b>${esc(el.dataset.cn)}</b><br>${esc(el.dataset.ca)}${el.dataset.cr ? ' · Top #' + esc(el.dataset.cr) : ''}</p>`;
+  big.hidden = false; tip.hidden = true;
+}
+const hideBig = () => { big.hidden = true; };
+document.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') return;
+  lastXY = [e.clientX, e.clientY];
+  const el = infoOf(e.target);
+  if (el !== hoverEl) { hoverEl = el; if (el) fillTip(el); }
+  altDown = e.altKey;
+  if (!el) { tip.hidden = true; hideBig(); return; }
+  if (altDown) showBig(el); else { hideBig(); tip.hidden = false; placeTip(e.clientX, e.clientY); }
+});
+addEventListener('keydown', e => {
+  if (e.key !== 'Alt') return;
+  altDown = true;
+  if (hoverEl) { e.preventDefault(); showBig(hoverEl); }   // stop the browser menu only while pointing at a card
+});
+addEventListener('keyup', e => {
+  if (e.key !== 'Alt') return;
+  altDown = false;
+  if (hoverEl) { e.preventDefault(); hideBig(); tip.hidden = false; placeTip(...lastXY); }
+});
+addEventListener('blur', () => { altDown = false; hideBig(); tip.hidden = true; });
+addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+// Touch: tap = info box for a moment, press and hold = big card until the finger lifts.
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  const el = infoOf(e.target); clearTimeout(touchTimer);
+  if (!el) { tip.hidden = true; return; }
+  touchTimer = setTimeout(() => { touchTimer = null; showBig(el); }, 380);
+  fillTip(el); tip.hidden = false; placeTip(e.clientX, e.clientY);
+  clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; }, 2600);
+});
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => { if (e.pointerType === 'touch') { clearTimeout(touchTimer); hideBig(); } });
+document.addEventListener('contextmenu', e => { if (infoOf(e.target)) e.preventDefault(); });
+
 /* ---------- chat & reactions ---------- */
 function renderChat() {
   const log = $('#chatLog'), near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
@@ -449,7 +518,7 @@ function renderChat() {
   log.innerHTML = items.map(([, m]) => {
     if (m.type === 'sys') return `<div class="msg sys">${esc(m.k ? t(m.k, m.p || {}) : m.text)}</div>`;
     if (RX[m.type]) return `<div class="msg react"><b>${esc(m.name)}</b>${RX[m.type]}</div>`;
-    if (m.type === 'guess') return `<div class="msg guess${m.ok ? ' ok' : ''}">${safeUrl(m.img) ? `<img src="${esc(safeUrl(m.img))}" alt="">` : ''}<span><b>${esc(m.name)}</b> ${esc(t('guessed'))} <b>${esc(m.text)}</b>${m.ganime ? `<small>${esc(m.ganime)}</small>` : ''}<em>${esc(t(m.ok ? 'correct' : 'wrong'))}</em></span></div>`;
+    if (m.type === 'guess') return `<div class="msg guess${m.ok ? ' ok' : ''}">${safeUrl(m.img) ? `<img src="${esc(safeUrl(m.img))}" alt="" ${infoAttrs({ name: m.text, img: m.img, anime: m.ganime })}>` : ''}<span><b>${esc(m.name)}</b> ${esc(t('guessed'))} <b>${esc(m.text)}</b>${m.ganime ? `<small>${esc(m.ganime)}</small>` : ''}<em>${esc(t(m.ok ? 'correct' : 'wrong'))}</em></span></div>`;
     return `<div class="msg"><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`;
   }).join('');
   if (near || st.chatSeen === null) log.scrollTop = log.scrollHeight;
@@ -608,7 +677,7 @@ function showResults() {
   const P = st.players;
   const list = Object.entries(P).filter(([k, p]) => okKey(k) && p?.char)
     .sort((a, b) => (a[1].place || 99) - (b[1].place || 99) || (a[1].turns || 0) - (b[1].turns || 0));
-  $('#resultList').innerHTML = list.map(([k, p]) => `<li><div class="res">${safeUrl(p.char.img) ? `<img src="${esc(safeUrl(p.char.img))}" alt="">` : ''}<div><b>${esc(p.name)}${k === pid ? ' ' + esc(t('you')) : ''}</b> ${esc(t('isChar'))} <b>${esc(p.char.name)}</b><small>${esc(p.char.anime)} · Top #${+p.char.rank || '?'} · ${esc(p.solved ? t('resSolved', { place: +p.place, turns: +p.turns || 0 }) : t('resNot'))}</small></div></div></li>`).join('');
+  $('#resultList').innerHTML = list.map(([k, p]) => `<li><div class="res">${safeUrl(p.char.img) ? `<img src="${esc(safeUrl(p.char.img))}" alt="" ${infoAttrs(p.char)}>` : ''}<div><b>${esc(p.name)}${k === pid ? ' ' + esc(t('you')) : ''}</b> ${esc(t('isChar'))} <b>${esc(p.char.name)}</b><small>${esc(p.char.anime)} · Top #${+p.char.rank || '?'} · ${esc(p.solved ? t('resSolved', { place: +p.place, turns: +p.turns || 0 }) : t('resNot'))}</small></div></div></li>`).join('');
   $('#againBtn').hidden = !amHost();
   if (!$('#dlgResult').open) $('#dlgResult').showModal();
 }
