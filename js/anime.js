@@ -32,12 +32,18 @@ function poolAnime(anime, opts) {
   if (hi < lo) throw fail('eRange', { n: anime.length });
   return anime.slice(lo - 1, hi);
 }
+// The characters of one anime a room may deal: main only, or the first `per` (most popular first; mains lead the list).
+const castOf = (a, opts) => {
+  const c = a.c || [];
+  if (opts.mainOnly) return c.filter(x => x[3]);
+  return opts.per > 0 ? c.slice(0, opts.per) : c;
+};
 // How many different characters a room can deal (null until the data file has loaded).
 export function poolSize(opts) {
   if (!data) return null;
   try {
     const ids = new Set();
-    for (const a of poolAnime(data.anime, opts)) for (const c of a.c || []) if (!opts.mainOnly || c[3]) ids.add(c[0]);
+    for (const a of poolAnime(data.anime, opts)) for (const c of castOf(a, opts)) ids.add(c[0]);
     return ids.size;
   } catch { return 0; }
 }
@@ -52,7 +58,7 @@ export async function rollCharacters(n, opts, onProgress) {
   while (out.length < n) {
     if (++tries > n * 300) throw fail('eRoll');
     const a = pool[Math.floor(Math.random() * pool.length)];
-    const cast = (a.c || []).filter(c => (!opts.mainOnly || c[3]) && !used.has(c[0]));
+    const cast = castOf(a, opts).filter(c => !used.has(c[0]));
     if (!cast.length) continue;
     const c = cast[Math.floor(Math.random() * cast.length)];
     used.add(c[0]);

@@ -6,8 +6,8 @@
 <title>Anime Guess Who I Am</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
-<script src="config.js?v=11"></script>
+<link rel="stylesheet" href="style.css?v=12">
+<script src="config.js?v=12"></script>
 </head>
 <body>
 <header class="top">
@@ -143,6 +143,9 @@
         <select id="cRole"><option value="main" data-i18n="mainOnly"></option><option value="all" data-i18n="mainAll"></option></select>
       </label>
     </div>
+    <label class="fld" id="cPerWrap"><span data-i18n="perAnime"></span>
+      <select id="cPer"><option value="10" data-i18n="per10"></option><option value="50" data-i18n="per50"></option><option value="200" data-i18n="per200" selected></option></select>
+    </label>
     <p id="cPoolNote" class="note"></p>
     <p id="cErr" class="err"></p>
     <div class="dlgBtns"><button type="button" class="btn ghost" data-close data-i18n="cancel"></button><button id="cSubmit" class="btn primary"></button></div>
@@ -177,7 +180,25 @@
   </div>
 </dialog>
 
+<button id="noteBtn" class="noteBtn" type="button" data-i18n-aria="notes" data-i18n-title="notes" aria-expanded="false" hidden>📝</button>
+<aside id="notePanel" class="notePanel" aria-labelledby="noteTitle" hidden>
+  <div class="noteHead">
+    <b id="noteTitle" data-i18n="notes"></b>
+    <div class="noteTools">
+      <button type="button" id="noteYes" class="nt yes">+ ✓</button>
+      <button type="button" id="noteNo" class="nt no">+ ✗</button>
+      <button type="button" id="noteCopy" class="nt" data-i18n="noteCopy"></button>
+      <button type="button" id="noteClear" class="nt" data-i18n="noteClear"></button>
+      <button type="button" id="noteClose" class="nt" data-i18n-aria="noteClose">✕</button>
+    </div>
+  </div>
+  <div class="noteBody">
+    <div id="noteGutter" class="noteGutter" aria-hidden="true"></div>
+    <textarea id="noteTa" spellcheck="false" data-i18n-ph="notePh" aria-labelledby="noteTitle"></textarea>
+    <div id="noteMirror" class="noteMirror" aria-hidden="true"></div>
+  </div>
+</aside>
 <div id="toast" class="toast" role="status"></div>
-<script type="module" src="js/app.js?v=11"></script>
+<script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>

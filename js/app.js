@@ -1,6 +1,6 @@
-import { createNet } from './net.js?v=11';
-import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=11';
-import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=11';
+import { createNet } from './net.js?v=12';
+import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=12';
+import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=12';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,7 +43,7 @@ const say = (type, extra = {}) => net.push(R('chat'), { pid, name: myName(), typ
 // System lines are stored as a key + params so each viewer reads them in their own language.
 const sys = (k, p = {}) => net.push(R('chat'), { type: 'sys', k, p, ts: Date.now() });
 const picksOf = i => (i?.mode === 'pick' && i.picks ? String(i.picks).split(',').filter(Boolean) : []);
-const optsOf = i => ({ from: +i.from || 1, to: +i.to || 50, mainOnly: !!i.mainOnly, picks: picksOf(i), pickMode: i.mode === 'pick' });
+const optsOf = i => ({ from: +i.from || 1, to: +i.to || 50, mainOnly: !!i.mainOnly, picks: picksOf(i), pickMode: i.mode === 'pick', per: +i.perAnime || 0 });
 const poolText = i => (i.mode === 'pick' ? t('pickS', { n: i.pickCount ?? picksOf(i).length }) : t('topS', { a: i.from, b: i.to }));
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
 
@@ -82,6 +82,7 @@ function syncDialog() {
   const pick = cf.pmode.value === 'pick';
   $('#cTopWrap').hidden = pick; $('#cPickWrap').hidden = !pick;
   $('#cCustom').hidden = cf.rng.value !== 'custom';
+  $('#cPerWrap').hidden = $('#cRole').value === 'main';
   $('#cTitle').textContent = t(dlgMode === 'edit' ? 'settingsTitle' : 'createTitle');
   $('#cSubmit').textContent = t(dlgMode === 'edit' ? 'save' : 'createBtn');
   $('#pickChips').dataset.empty = t('pickEmpty');
@@ -94,7 +95,7 @@ function dialogOpts() {
   if (cf.rng.value === 'custom') { from = Math.max(1, +$('#cFrom').value | 0); to = Math.min(5000, +$('#cTo').value | 0); }
   else [from, to] = cf.rng.value.split('-').map(Number);
   const pickMode = cf.pmode.value === 'pick';
-  return { from, to, mainOnly: $('#cRole').value === 'main', picks: pickMode ? pickIds : [], pickMode };
+  return { from, to, mainOnly: $('#cRole').value === 'main', picks: pickMode ? pickIds : [], pickMode, per: +$('#cPer').value };
 }
 async function renderChips() {
   const list = await animeByIds(pickIds).catch(() => []);
@@ -149,7 +150,7 @@ function openDialog(mode) {
     cf.pmode.value = i.mode === 'pick' ? 'pick' : 'top';
     const preset = ['1-50', '1-500', '1-1000', '1-3000'].includes(`${i.from}-${i.to}`) ? `${i.from}-${i.to}` : 'custom';
     cf.rng.value = preset; $('#cFrom').value = i.from; $('#cTo').value = i.to;
-    $('#cMax').value = String(i.max); $('#cRole').value = i.mainOnly ? 'main' : 'all';
+    $('#cMax').value = String(i.max); $('#cRole').value = i.mainOnly ? 'main' : 'all'; $('#cPer').value = String(+i.perAnime || 200);
     pickIds = picksOf(i);
   }
   $('#pickSearch').value = '';
@@ -166,7 +167,7 @@ cf.addEventListener('submit', async e => {
   if (pick && !pickIds.length) return err('errPick');
   if (!pick && !(o.to - o.from >= 9)) return err('errRange');
   const pool = { mode: pick ? 'pick' : 'top', from: o.from, to: o.to, picks: pick ? pickIds.join(',') : '', pickCount: pick ? pickIds.length : 0,
-    mainOnly: o.mainOnly, max: +$('#cMax').value };
+    mainOnly: o.mainOnly, perAnime: o.per, max: +$('#cMax').value };
   if (dlgMode === 'edit') {
     if (!amHost() || st.info?.status !== 'lobby') return $('#dlgCreate').close();
     pool.max = Math.max(pool.max, online().length);
@@ -220,7 +221,7 @@ async function joinRoom(code, created = false) {
 }
 function enter(code) {
   Object.assign(st, { code, info: null, players: {}, game: null, chat: {}, seenRx: {}, rxReady: false, lastStatus: null, hostIdx: false, idxSig: '', offSince: {}, joined: false, leaving: false, chatSeen: null, poolKey: '' });
-  $('#vHome').hidden = true; $('#vRoom').hidden = false;
+  $('#vHome').hidden = true; $('#vRoom').hidden = false; $('#noteBtn').hidden = false;
   history.replaceState(null, '', '#' + code);
   $('#stage').innerHTML = ''; $('#lobbyStage').innerHTML = ''; $('#chatLog').innerHTML = '';
   st.unsubs = [
@@ -233,6 +234,7 @@ function enter(code) {
     net.on(R('game'), v => { st.game = v; onState(); }),
     net.on(R('chat'), v => { st.chat = v || {}; renderChat(); })
   ];
+  loadNote();
 }
 function leaveLocal(msg) {
   st.unsubs.forEach(u => { try { u(); } catch {} }); st.unsubs = [];
@@ -240,7 +242,7 @@ function leaveLocal(msg) {
   Object.values(st.timers).forEach(clearTimeout);
   st.code = null; st.info = null;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  $('#vRoom').hidden = true; $('#vHome').hidden = false;
+  $('#vRoom').hidden = true; $('#vHome').hidden = false; $('#noteBtn').hidden = true; toggleNotes(false);
   history.replaceState(null, '', location.pathname + location.search);
   if (msg) toast(msg);
 }
@@ -302,7 +304,7 @@ function onState() {
   hostDuties();
   $('#rName').textContent = info.name;
   $('#codeChip').textContent = st.code;
-  $('#rSet').textContent = `${t(info.passHash ? 'visLockS' : info.hidden ? 'visHiddenS' : 'visOpenS')} · ${poolText(info)} · ${t(info.mainOnly ? 'mainOnly' : 'mainAll')}`;
+  $('#rSet').textContent = `${t(info.passHash ? 'visLockS' : info.hidden ? 'visHiddenS' : 'visOpenS')} · ${poolText(info)} · ${t(info.mainOnly ? 'mainOnly' : 'mainAll')}${!info.mainOnly && +info.perAnime && +info.perAnime < 200 ? ' · ' + t('perS', { n: +info.perAnime }) : ''}`;
   renderPoolBox();
   const lobby = info.status === 'lobby';
   $('#lobbyPane').hidden = !lobby; $('#gamePane').hidden = lobby;
@@ -619,6 +621,56 @@ async function playAgain() {
 $('#againBtn').addEventListener('click', playAgain);
 $('#again2Btn').addEventListener('click', playAgain);
 $('#viewResBtn').addEventListener('click', () => { if (st.info?.status === 'ended') showResults(); });
+
+/* ---------- private notebook (this browser only, one per room) ---------- */
+const ta = $('#noteTa'), gutter = $('#noteGutter'), mirror = $('#noteMirror');
+const noteKey = () => 'agw-note-' + (st.code || '');
+let noteSaveT, numT;
+function numberLines() {   // one number per real line, tall enough for lines that wrap
+  const lines = ta.value.split('\n');
+  mirror.style.width = Math.max(0, ta.clientWidth - 24) + 'px';
+  mirror.innerHTML = lines.map(l => `<div>${esc(l) || '&#8203;'}</div>`).join('');
+  const hs = [...mirror.children].map(d => d.offsetHeight || 24);
+  gutter.innerHTML = hs.map((h, i) => `<div style="height:${h}px">${i + 1}</div>`).join('') + '<div style="height:40px"></div>';
+  gutter.scrollTop = ta.scrollTop;
+}
+const renumber = () => { cancelAnimationFrame(numT); numT = requestAnimationFrame(numberLines); };
+function loadNote() { try { ta.value = localStorage.getItem(noteKey()) || ''; } catch { ta.value = ''; } renumber(); }
+ta.addEventListener('input', () => {
+  renumber(); clearTimeout(noteSaveT);
+  noteSaveT = setTimeout(() => { try { localStorage.setItem(noteKey(), ta.value); } catch {} }, 250);
+});
+ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
+new ResizeObserver(renumber).observe(ta);
+function toggleNotes(open = $('#notePanel').hidden) {
+  $('#notePanel').hidden = !open; $('#noteBtn').setAttribute('aria-expanded', String(open));
+  if (open) { renumber(); ta.focus(); }
+}
+$('#noteBtn').addEventListener('click', () => toggleNotes());
+$('#noteClose').addEventListener('click', () => toggleNotes(false));
+function mark(sym) {   // put ✓/✗ at the start of the current line (replacing an old mark), or on a new line
+  const v = ta.value;
+  if (document.activeElement !== ta && v && !v.endsWith('\n')) ta.value = v + '\n';
+  const pos = document.activeElement === ta ? ta.selectionStart : ta.value.length;
+  const start = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  const rest = ta.value.slice(start).replace(/^[✓✗] /, '');
+  const had = ta.value.length - start - rest.length;
+  ta.value = ta.value.slice(0, start) + sym + ' ' + rest;
+  ta.focus(); const c = Math.max(start + 2, pos - had + 2); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+$('#noteYes').addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the textarea
+$('#noteNo').addEventListener('mousedown', e => e.preventDefault());
+$('#noteYes').addEventListener('click', () => mark('✓'));
+$('#noteNo').addEventListener('click', () => mark('✗'));
+$('#noteCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(ta.value); toast(t('noteCopied')); } catch {} });
+let clearArmT = null;
+$('#noteClear').addEventListener('click', e => {   // two taps: first arms, second clears
+  const b = e.currentTarget;
+  if (!clearArmT) { b.classList.add('danger'); b.textContent = t('noteClearConfirm'); clearArmT = setTimeout(disarm, 3000); return; }
+  disarm(); ta.value = ''; ta.dispatchEvent(new Event('input')); ta.focus();
+});
+function disarm() { clearTimeout(clearArmT); clearArmT = null; const b = $('#noteClear'); b.classList.remove('danger'); b.textContent = t('noteClear'); }
 
 /* ---------- language ---------- */
 function setModeTag() {
