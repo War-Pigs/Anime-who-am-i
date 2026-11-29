@@ -6,7 +6,8 @@
 ```
 index.html  style.css  config.js  ← ไฟล์ที่ต้องแก้มีแค่อันนี้
 anime.json                        ← สร้างเองด้วย tools/build-data.html (ขั้นที่ 3)
-js/app.js  js/net.js  js/anime.js  js/i18n.js   ← คำแปล ไทย/อังกฤษ/ญี่ปุ่น
+js/app.js  js/net.js  js/anime.js  js/auth.js (ล็อกอิน)  js/i18n.js (คำแปล ไทย/อังกฤษ/ญี่ปุ่น)
+firebase-rules.json             ← Rules สำหรับวางใน Firebase (ขั้นที่ 4)
 img/idle.webp  img/yes.webp  img/no.webp
 tools/build-data.html
 ```
@@ -83,6 +84,29 @@ window.FIREBASE_CONFIG = {
 
 ---
 
+## ขั้นที่ 4: เปิดระบบล็อกอิน + Rules ใหม่ (~5 นาที)
+
+**4.1 เปิดวิธีล็อกอิน** — Firebase Console → **Build → Authentication** → **Get started** → แท็บ **Sign-in method**
+- **Anonymous** → Enable → Save  (ใช้ให้แขกมีบัตรประจำตัวชั่วคราว จำเป็น!)
+- **Email/Password** → เปิดสวิตช์แรก (Email/Password) → Save  (ไม่ต้องเปิด Email link)
+- **Google** → Enable → เลือก Project support email (อีเมลคุณ) → Save
+
+**4.2 อนุญาตเว็บของคุณ** — Authentication → แท็บ **Settings** → **Authorized domains** → **Add domain** → พิมพ์ `war-pigs.github.io` → Add
+
+**4.3 วาง Rules ใหม่** — Realtime Database → แท็บ **Rules** → ลบของเดิม → วางทั้งหมดจากไฟล์ `firebase-rules.json` → **Publish**
+
+> Rules ชุดนี้ให้: ทุกคนต้องผ่านระบบ (แขกได้บัญชีชั่วคราวอัตโนมัติ), แต่ละคนแก้ได้เฉพาะข้อมูลผู้เล่นของตัวเอง (หัวห้องจัดการทั้งห้องได้),
+> สถิติตรวจกับห้องที่จบเกมจริงทุกครั้ง (+1 เกมต่อครั้ง, เดาถูก/ที่ 1 ต้องตรงกับในห้อง)
+>
+> **ถ้าใส่แล้วเกมใช้ไม่ได้** (เช่น สร้างห้องไม่ได้ Console ขึ้น PERMISSION_DENIED) ให้วาง Rules ชุดเดิมกลับไปก่อน แล้วส่งรูป Console มาให้ช่วยดู:
+> ```json
+> { "rules": { "rooms": { ".read": true, "$code": { ".write": true } },
+>              "roomIndex": { ".read": true, "$code": { ".write": true } },
+>              "users": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" } } } }
+> ```
+
+---
+
 ## ลองเล่นก่อนตั้งค่า (โหมดทดลอง)
 
 ถ้า `config.js` ยังเป็น `null` เกมจะอยู่ใน **โหมดทดลอง** เปิดหลายแท็บในเบราว์เซอร์เดียวกัน
@@ -112,5 +136,5 @@ window.FIREBASE_CONFIG = {
 - ห้องจะหายจากรายการเมื่อหัวห้องออก (หัวห้องจะส่งต่อให้คนถัดไปอัตโนมัติ)
 - ชิบิเป็นรูปที่คุณสร้างเอง ถ้าจะเปลี่ยนรูป ให้แทนไฟล์ใน `img/` โดยใช้ชื่อเดิม
   และวางตำแหน่งการ์ดบนหัวให้ใกล้เคียงของเดิม
-- **แก้ไฟล์เองแล้วเพื่อนยังเห็นของเก่า?** ไฟล์สคริปต์มีเลขเวอร์ชันต่อท้าย (`?v=13`) ใน `index.html`, `js/app.js` และ `tools/build-data.html`
-  ถ้าแก้ไฟล์ .js หรือ .css เอง ให้เปลี่ยนเลขนี้ทุกจุดเป็นเลขใหม่ (เช่น 14) เบราว์เซอร์ทุกคนจะโหลดไฟล์ใหม่ทันที
+- **แก้ไฟล์เองแล้วเพื่อนยังเห็นของเก่า?** ไฟล์สคริปต์มีเลขเวอร์ชันต่อท้าย (`?v=14`) ใน `index.html`, `js/app.js` และ `tools/build-data.html`
+  ถ้าแก้ไฟล์ .js หรือ .css เอง ให้เปลี่ยนเลขนี้ทุกจุดเป็นเลขใหม่ (เช่น 15) เบราว์เซอร์ทุกคนจะโหลดไฟล์ใหม่ทันที

@@ -47,7 +47,7 @@ async function firebaseAdapter(cfg) {
   const db = D.getDatabase(app);
   const r = p => D.ref(db, p);
   return {
-    mode: 'firebase',
+    mode: 'firebase', app, V,   // app/V are shared with the auth module
     async get(p) { const s = await D.get(r(p)); return s.exists() ? s.val() : null; },
     set: (p, v) => D.set(r(p), v),
     update: (p, obj) => D.update(r(p || '/'), obj),

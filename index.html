@@ -6,14 +6,15 @@
 <title>Anime Guess Who I Am</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=13">
-<script src="config.js?v=13"></script>
+<link rel="stylesheet" href="style.css?v=14">
+<script src="config.js?v=14"></script>
 </head>
 <body>
 <header class="top">
   <a class="logo" href="#" id="logo"><span class="q">?</span> Anime Guess Who I Am</a>
   <div class="topRight">
     <span id="modeTag" class="mode"></span>
+    <div id="authBox" class="authBox"></div>
     <div id="langs" class="langs" role="group" aria-label="Language"></div>
   </div>
 </header>
@@ -27,6 +28,7 @@
         <label class="fld"><span data-i18n="yourName"></span>
           <input id="nameIn" maxlength="12" data-i18n-ph="namePh" autocomplete="off">
         </label>
+        <p id="nameNote" class="note"></p>
       </div>
       <div class="heroArt"><img src="img/yes.webp" alt=""></div>
     </div>
@@ -198,7 +200,36 @@
     <div id="noteMirror" class="noteMirror" aria-hidden="true"></div>
   </div>
 </aside>
+<dialog id="dlgLogin">
+  <form id="loginForm" method="dialog" class="dlg" novalidate>
+    <h3 data-i18n="loginTitle"></h3>
+    <button type="button" id="googleBtn" class="btn gBtn"><span class="gIcon" aria-hidden="true">G</span><span data-i18n="withGoogle"></span></button>
+    <div class="orLine"><span data-i18n="or"></span></div>
+    <fieldset class="seg">
+      <label><input type="radio" name="lmode" value="in" checked><span data-i18n="signInTab"></span></label>
+      <label><input type="radio" name="lmode" value="up"><span data-i18n="signUpTab"></span></label>
+    </fieldset>
+    <label class="fld" id="lNameWrap" hidden><span data-i18n="displayName"></span><input id="lName" maxlength="12" autocomplete="nickname"></label>
+    <label class="fld"><span data-i18n="email"></span><input id="lEmail" type="email" autocomplete="email"></label>
+    <label class="fld"><span data-i18n="passwordL"></span><input id="lPass" type="password" autocomplete="current-password"></label>
+    <button type="button" id="forgotBtn" class="linkBtn left" data-i18n="forgot"></button>
+    <p id="lErr" class="err"></p>
+    <p id="lMsg" class="note"></p>
+    <div class="dlgBtns"><button type="button" class="btn ghost" data-close data-i18n="cancel"></button><button id="lSubmit" class="btn primary"></button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgProfile">
+  <div class="dlg">
+    <div class="profHead"><span id="pAvatar" class="avatar big"></span><div><b id="pName"></b><small id="pEmail"></small></div></div>
+    <h4 data-i18n="stats"></h4>
+    <div id="statGrid" class="statGrid"></div>
+    <p class="note" data-i18n="statsNote"></p>
+    <div class="dlgBtns"><button type="button" id="signOutBtn" class="btn ghost" data-i18n="signOut"></button><button type="button" class="btn primary" data-close data-i18n="close"></button></div>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" role="status"></div>
-<script type="module" src="js/app.js?v=13"></script>
+<script type="module" src="js/app.js?v=14"></script>
 </body>
 </html>

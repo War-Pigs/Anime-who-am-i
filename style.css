@@ -213,3 +213,27 @@ dialog{width:min(560px,calc(100vw - 24px))}
 .bigCard.own span{font-size:min(30vh,260px);font-weight:600;color:var(--grape)}
 .cardBig p{margin:0;text-align:center;color:#fff;font-size:18px;text-shadow:0 2px 6px #000a}
 @media(max-width:600px){.bigCard{height:min(62vh,560px);max-width:86vw}}
+
+/* accounts */
+.authBox{display:flex;align-items:center}
+.btn.small{min-height:36px;padding:4px 14px;font-size:14px}
+.acctBtn{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px 3px 3px;cursor:pointer;min-height:40px;max-width:180px}
+.acctBtn:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
+.acctName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+.avatar{flex:none;width:32px;height:32px;border-radius:50%;background:var(--grape);color:#fff;display:grid;place-items:center;font-weight:600;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.avatar.big{width:64px;height:64px;font-size:28px}
+#nameIn[readonly]{background:var(--bg);color:var(--soft)}
+#nameNote{margin-top:6px}
+.gBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#3c4043;border-color:#dadce0}
+.gIcon{font-weight:700;font-size:18px;color:#4285f4}
+.orLine{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}
+.orLine::before,.orLine::after{content:"";flex:1;height:2px;background:var(--line)}
+.linkBtn.left{justify-self:start;padding:0}
+.profHead{display:flex;gap:14px;align-items:center}
+.profHead b{display:block;font-size:20px;font-weight:600}.profHead small{color:var(--soft)}
+.dlg h4{margin:6px 0 0;font-weight:600}
+.statGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.statGrid div{background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.statGrid b{display:block;font-size:24px;font-weight:600;color:var(--pink)}.statGrid span{font-size:12px;color:var(--soft)}
+@media(max-width:600px){.statGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.acctName{display:none}.acctBtn{padding:3px}}

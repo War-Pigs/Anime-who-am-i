@@ -1,0 +1,41 @@
+{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      "$code": {
+        "info": {
+          ".write": "auth != null"
+        },
+        "game": {
+          ".write": "auth != null"
+        },
+        "chat": {
+          ".write": "auth != null"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && (auth.uid === $uid || root.child('rooms').child($code).child('info/host').val() === auth.uid)"
+          }
+        }
+      }
+    },
+    "roomIndex": {
+      ".read": true,
+      "$code": {
+        ".write": "auth != null"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".write": "auth != null && auth.uid === $uid && auth.provider !== 'anonymous'",
+          ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 20"
+        },
+        "stats": {
+          ".write": "auth != null && auth.uid === $uid && ( (!data.exists() && newData.child('games').val() === 0 && newData.child('solved').val() === 0 && newData.child('firsts').val() === 0 && newData.child('turns').val() === 0 && newData.child('lastAt').val() === 0 && newData.child('lastRoom').val() === 'none') || (data.exists() && auth.provider !== 'anonymous' && newData.child('lastRoom').isString() && newData.child('lastRoom').val().matches(/^[A-Z0-9]{6}$/) && root.child('rooms').child(newData.child('lastRoom').val()).child('info/status').val() === 'ended' && root.child('rooms').child(newData.child('lastRoom').val()).child('game/order').val().contains(',') && newData.child('lastAt').val() === root.child('rooms').child(newData.child('lastRoom').val()).child('game/endedAt').val() && newData.child('lastAt').val() > data.child('lastAt').val() && root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('char').exists() && newData.child('games').val() === data.child('games').val() + 1 && ((root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('solved').val() === true && newData.child('solved').val() === data.child('solved').val() + 1 && newData.child('turns').val() === data.child('turns').val() + root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('turns').val()) || (root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('solved').val() !== true && newData.child('solved').val() === data.child('solved').val() && newData.child('turns').val() === data.child('turns').val())) && ((root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('place').val() === 1 && newData.child('firsts').val() === data.child('firsts').val() + 1) || (root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('place').val() !== 1 && newData.child('firsts').val() === data.child('firsts').val()))) )"
+        }
+      }
+    }
+  }
+}

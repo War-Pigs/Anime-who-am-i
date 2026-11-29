@@ -1,6 +1,7 @@
-import { createNet } from './net.js?v=13';
-import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=13';
-import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=13';
+import { createNet } from './net.js?v=14';
+import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=14';
+import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=14';
+import { createAuth } from './auth.js?v=14';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,12 +12,8 @@ const MAX_PICKS = 50;
 const SP = { idle: { cx: 253, cb: 233 }, yes: { cx: 312, cb: 218 }, no: { cx: 259, cb: 245 } }, SH = 862;
 for (const p in SP) { const i = new Image(); i.src = `img/${p}.webp`; }
 
-let net;
-const pid = (() => {
-  let p; try { p = sessionStorage.getItem('agw-pid'); } catch {}
-  if (!p) { p = 'p' + Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('agw-pid', p); } catch {} }
-  return p;
-})();
+let net, auth, profile = null;
+let pid = null;   // = the signed-in uid (guests get an anonymous account), set once auth is ready
 const st = { code: null, info: null, players: {}, game: null, chat: {}, unsubs: [], seenRx: {}, timers: {}, lastStatus: null,
   hostIdx: false, idxSig: '', idxAt: 0, offSince: {}, joined: false, leaving: false, chatSeen: null, poolKey: '' };
 let roomIndex = {};
@@ -33,10 +30,18 @@ const R = p => `rooms/${st.code}/${p}`;
 const amHost = () => st.info?.host === pid;
 const online = () => Object.entries(st.players).filter(([k, p]) => okKey(k) && p && p.online !== false).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 const myName = () => st.players[pid]?.name || $('#nameIn').value.trim();
+// Guests have no name of their own: guest + 4 digits, remembered in this browser.
+function guestName() {
+  let n; try { n = localStorage.getItem('agw-guest'); } catch {}
+  if (!/^\d{4}$/.test(n || '')) { n = String(Math.floor(Math.random() * 10000)).padStart(4, '0'); try { localStorage.setItem('agw-guest', n); } catch {} }
+  return 'guest' + n;
+}
+const isGuest = () => !auth?.user || auth.user.anon;
 function requireName() {
+  if (!pid) { toast(t('authWait')); return null; }
+  if (isGuest()) return guestName();
   const n = $('#nameIn').value.trim().slice(0, 12);
   if (!n) { toast(t('needName')); $('#nameIn').focus(); return null; }
-  try { localStorage.setItem('agw-name', n); } catch {}
   return n;
 }
 const say = (type, extra = {}) => net.push(R('chat'), { pid, name: myName(), type, ts: Date.now(), ...extra });
@@ -213,15 +218,17 @@ async function joinRoom(code, created = false) {
     if (info.passHash && !(await askPass(code, info.passHash))) return;
   }
   const taken = new Set(Object.entries(players).filter(([k]) => k !== pid).map(([, p]) => p?.name));
-  let nm = name, i = 2; while (taken.has(nm)) nm = name.slice(0, 9) + ' ' + i++;
-  await net.update(`rooms/${code}/players/${pid}`, { name: nm, online: true, joinedAt: mine?.joinedAt || Date.now() });
+  let nm = mine?.name || name, i = 2;
+  if (isGuest()) while (taken.has(nm)) nm = 'guest' + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  else while (taken.has(nm)) nm = name.slice(0, 9) + ' ' + i++;
+  await net.update(`rooms/${code}/players/${pid}`, { name: nm, online: true, acct: !isGuest(), joinedAt: mine?.joinedAt || Date.now() });
   net.onDisconnect(`rooms/${code}/players/${pid}/online`, false);
   enter(code);
   if (!mine) sys('sJoined', { name: nm });
 }
 function enter(code) {
   Object.assign(st, { code, info: null, players: {}, game: null, chat: {}, seenRx: {}, rxReady: false, lastStatus: null, hostIdx: false, idxSig: '', offSince: {}, joined: false, leaving: false, chatSeen: null, poolKey: '' });
-  $('#vHome').hidden = true; $('#vRoom').hidden = false; $('#noteBtn').hidden = false;
+  $('#vHome').hidden = true; $('#vRoom').hidden = false; $('#noteBtn').hidden = false; renderAuth();
   history.replaceState(null, '', '#' + code);
   $('#stage').innerHTML = ''; $('#lobbyStage').innerHTML = ''; $('#chatLog').innerHTML = '';
   st.unsubs = [
@@ -242,7 +249,7 @@ function leaveLocal(msg) {
   Object.values(st.timers).forEach(clearTimeout);
   st.code = null; st.info = null;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  $('#vRoom').hidden = true; $('#vHome').hidden = false; $('#noteBtn').hidden = true; toggleNotes(false);
+  $('#vRoom').hidden = true; $('#vHome').hidden = false; $('#noteBtn').hidden = true; toggleNotes(false); renderAuth();
   history.replaceState(null, '', location.pathname + location.search);
   if (msg) toast(msg);
 }
@@ -251,7 +258,12 @@ $('#leaveBtn').addEventListener('click', async () => {
   st.leaving = true;
   const others = online().filter(([k]) => k !== pid);
   const wasHost = amHost(), name = myName();
-  if (!others.length) { await net.remove(`rooms/${code}`); await net.remove(`roomIndex/${code}`); }
+  if (!others.length) {   // last one out closes the room (piece by piece: the rules allow no single write over a whole room)
+    const upd = { info: null, game: null, chat: null };
+    for (const k of Object.keys(st.players)) upd[`players/${k}`] = null;
+    try { await net.update(`rooms/${code}`, amHost() ? upd : { [`players/${pid}`]: null }); } catch (e) { console.warn(e); }
+    await net.remove(`roomIndex/${code}`).catch(() => {});
+  }
   else {
     if (st.info.status === 'playing' && st.game?.turn === pid) await advanceFrom(pid, {}, new Set([pid]));
     if (wasHost) { await net.set(R('info/host'), others[0][0]); await net.remove(`roomIndex/${code}`); }
@@ -310,6 +322,7 @@ function onState() {
   $('#lobbyPane').hidden = !lobby; $('#gamePane').hidden = lobby;
   if (lobby) renderLobby(); else renderGame();
   playReactions();
+  if (info.status === 'ended') recordStats();   // status and end time may arrive in either order: retry on every update
   if (info.status !== st.lastStatus) {
     if (info.status === 'ended') showResults();
     if (info.status === 'lobby' && $('#dlgResult').open) $('#dlgResult').close();
@@ -328,7 +341,7 @@ async function renderPoolBox() {
 function renderLobby() {
   const info = st.info, list = online();
   $('#pCount').textContent = `${list.length}/${info.max}`;
-  $('#pList').innerHTML = list.map(([k, p]) => `<li><span>${k === info.host ? '👑 ' : ''}${esc(p.name)}${k === pid ? ' ' + esc(t('you')) : ''}</span>${amHost() && k !== pid ? `<button data-kick="${esc(k)}" aria-label="${esc(t('kickAria', { name: p.name }))}">${esc(t('kick'))}</button>` : ''}</li>`).join('');
+  $('#pList').innerHTML = list.map(([k, p]) => `<li><span>${k === info.host ? '👑 ' : ''}${esc(p.name)}${p.acct ? ' ✓' : ''}${k === pid ? ' ' + esc(t('you')) : ''}</span>${amHost() && k !== pid ? `<button data-kick="${esc(k)}" aria-label="${esc(t('kickAria', { name: p.name }))}">${esc(t('kick'))}</button>` : ''}</li>`).join('');
   const cap = poolSize(optsOf(info)), short = cap !== null && cap < list.length;
   $('#startBtn').hidden = !amHost(); $('#settingsBtn').hidden = !amHost();
   $('#startBtn').disabled = list.length < 2 || short;
@@ -389,7 +402,7 @@ function renderStage(el, list, mode, turn) {
     const card = slot.querySelector('.card');
     if (slot.dataset.ck !== ck) {
       setCardInfo(card, ck.startsWith('c') ? c : null, ck === 'qo'); const flip = slot.dataset.ck === 'qo' && ck.startsWith('c') && k === pid; slot.dataset.ck = ck; card.innerHTML = html; card.classList.remove('flip'); if (flip) { void card.offsetWidth; card.classList.add('flip'); } }
-    slot.querySelector('.tag').textContent = (k === st.info?.host ? '👑 ' : '') + p.name + (k === pid ? ' ' + t('you') : '');
+    slot.querySelector('.tag').textContent = (k === st.info?.host ? '👑 ' : '') + p.name + (p.acct ? ' ✓' : '') + (k === pid ? ' ' + t('you') : '');
     slot.classList.toggle('me', k === pid);
     slot.classList.toggle('turn', mode === 'playing' && turn === k);
     slot.classList.toggle('solved', !!p.solved);
@@ -563,7 +576,7 @@ $('#startBtn').addEventListener('click', async () => {
   try { chars = await rollCharacters(ps.length, optsOf(info), i => net.set(R('game/progress'), i)); }
   catch (e) { toast(errText(e)); await net.update(`rooms/${st.code}`, { 'info/status': 'lobby', game: null }); return; }
   const order = ps.map(([k]) => k).sort(() => Math.random() - 0.5);
-  const upd = { 'info/status': 'playing', game: { turn: order[0], order: order.join(','), solved: 0 } };
+  const upd = { 'info/status': 'playing', game: { turn: order[0], order: order.join(','), solved: 0, gid: Math.random().toString(36).slice(2, 10) } };
   ps.forEach(([k], i) => { upd[`players/${k}/char`] = chars[i]; });
   await net.update(`rooms/${st.code}`, upd);
   sys('sStart', { name: st.players[order[0]]?.name });
@@ -579,7 +592,7 @@ function nextTurn(from, done = new Set()) {
 async function advanceFrom(cur, upd = {}, done = new Set()) {
   upd[`players/${cur}/turns`] = (st.players[cur]?.turns || 0) + 1;
   const nx = nextTurn(cur, done);
-  if (nx) upd['game/turn'] = nx; else upd['info/status'] = 'ended';
+  if (nx) upd['game/turn'] = nx; else { upd['info/status'] = 'ended'; upd['game/endedAt'] = Date.now(); }
   await net.update(`rooms/${st.code}`, upd);
   if (nx && nx !== cur) sys('sTurn', { name: st.players[nx]?.name });
   if (!nx) sys('sAllDone');
@@ -588,7 +601,7 @@ $('#endTurnBtn').addEventListener('click', () => {
   const g = st.game; if (!g || st.info.status !== 'playing') return;
   if (g.turn === pid || amHost()) advanceFrom(g.turn);
 });
-$('#endGameBtn').addEventListener('click', async () => { if (amHost()) { await net.set(R('info/status'), 'ended'); sys('sHostEnded'); } });
+$('#endGameBtn').addEventListener('click', async () => { if (amHost()) { await net.update(`rooms/${st.code}`, { 'info/status': 'ended', 'game/endedAt': Date.now() }); sys('sHostEnded'); } });
 
 /* guess dialog with instant search over anime.json */
 // My wrong guesses this game, read back from the room chat (so they survive a reload and reset with a new game).
@@ -741,6 +754,109 @@ $('#noteClear').addEventListener('click', e => {   // two taps: first arms, seco
 });
 function disarm() { clearTimeout(clearArmT); clearArmT = null; const b = $('#noteClear'); b.classList.remove('danger'); b.textContent = t('noteClear'); }
 
+/* ---------- accounts: sign-in, profile, stats ---------- */
+const AUTH_ERR = { 'auth/invalid-email': 'aeEmail', 'auth/invalid-credential': 'aeCred', 'auth/wrong-password': 'aeCred', 'auth/user-not-found': 'aeCred',
+  'auth/invalid-login-credentials': 'aeCred', 'auth/email-already-in-use': 'aeInUse', 'auth/weak-password': 'aeWeak', 'auth/popup-closed-by-user': 'aePopup',
+  'auth/cancelled-popup-request': 'aePopup', 'auth/popup-blocked': 'aeBlocked', 'auth/too-many-requests': 'aeMany', 'auth/network-request-failed': 'aeNet',
+  'auth/unauthorized-domain': 'aeDomain', 'auth/operation-not-allowed': 'aeNotAllowed', 'auth/credential-already-in-use': 'aeInUse' };
+const authErr = e => (AUTH_ERR[e?.code] ? t(AUTH_ERR[e.code]) : t('aeOther', { code: e?.code || e?.message || '?' }));
+const accountName = () => (profile?.name || auth?.user?.name || (auth?.user?.email || '').split('@')[0] || '').slice(0, 12);
+async function loadProfile() {
+  profile = null;
+  if (!isGuest()) { try { profile = await net.get(`users/${pid}/profile`); } catch {} }
+  renderAuth();
+}
+function renderAuth() {
+  const u = auth?.user, box = $('#authBox'); if (!box) return;
+  const busy = !!st.code;
+  if (!u) { box.innerHTML = ''; return; }
+  if (u.anon) box.innerHTML = `<button id="loginBtn" class="btn small primary" ${busy ? 'disabled' : ''} title="${esc(busy ? t('leaveFirst') : '')}">${esc(t('login'))}</button>`;
+  else {
+    const nm = accountName(), av = safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer">` : esc((nm || '?').slice(0, 1).toUpperCase());
+    box.innerHTML = `<button id="profileBtn" class="acctBtn" ${busy ? 'disabled' : ''} title="${esc(busy ? t('leaveFirst') : t('profile'))}"><span class="avatar">${av}</span><span class="acctName">${esc(nm)}</span></button>`;
+  }
+  const inp = $('#nameIn');
+  if (u.anon) { inp.value = guestName(); inp.readOnly = true; $('#nameNote').innerHTML = `${esc(t('guestNote'))} <button type="button" class="linkBtn" data-login ${busy ? 'disabled' : ''}>${esc(t('login'))}</button>`; }
+  else { if (inp.readOnly || !inp.value) inp.value = accountName(); inp.readOnly = false; $('#nameNote').textContent = ''; }
+}
+$('#nameIn').addEventListener('change', async () => {   // account names are saved to the profile, usable on every device
+  if (isGuest()) return;
+  const n = $('#nameIn').value.trim().slice(0, 12); if (!n) return;
+  profile = { ...(profile || {}), name: n };
+  try { await net.set(`users/${pid}/profile`, profile); } catch (e) { console.warn(e); }
+  renderAuth();
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('#loginBtn,[data-login]')) openLogin();
+  else if (e.target.closest('#profileBtn')) openProfile();
+});
+const lf = $('#loginForm');
+function syncLogin() {
+  const up = lf.lmode.value === 'up';
+  $('#lNameWrap').hidden = !up; $('#forgotBtn').hidden = up;
+  $('#lPass').autocomplete = up ? 'new-password' : 'current-password';
+  $('#lSubmit').textContent = t(up ? 'signUpBtn' : 'signInBtn');
+}
+function openLogin() {
+  if (st.code) return toast(t('leaveFirst'));
+  $('#lErr').textContent = ''; $('#lMsg').textContent = ''; syncLogin();
+  $('#dlgLogin').showModal();
+}
+lf.addEventListener('change', syncLogin);
+const loggedIn = u => { $('#dlgLogin').close(); toast(t('welcome', { name: accountName() || u.name || u.email })); };
+$('#googleBtn').addEventListener('click', async () => {
+  $('#lErr').textContent = '';
+  try { const u = await auth.google(); await loadProfile(); loggedIn(u); } catch (e) { $('#lErr').textContent = authErr(e); }
+});
+lf.addEventListener('submit', async e => {
+  e.preventDefault(); $('#lErr').textContent = ''; $('#lMsg').textContent = '';
+  const up = lf.lmode.value === 'up', email = $('#lEmail').value.trim(), pass = $('#lPass').value, name = $('#lName').value.trim().slice(0, 12);
+  if (!email) return ($('#lErr').textContent = t('needEmail'));
+  if (up && !name) return ($('#lErr').textContent = t('needDisplayName'));
+  $('#lSubmit').disabled = true;
+  try {
+    const u = up ? await auth.signUp(name, email, pass) : await auth.signIn(email, pass);
+    if (up) { profile = { name }; try { await net.set(`users/${u.uid}/profile`, profile); } catch {} }
+    await loadProfile(); loggedIn(u);
+  } catch (err) { $('#lErr').textContent = authErr(err); }
+  $('#lSubmit').disabled = false;
+});
+$('#forgotBtn').addEventListener('click', async () => {
+  $('#lErr').textContent = ''; $('#lMsg').textContent = '';
+  const email = $('#lEmail').value.trim(); if (!email) return ($('#lErr').textContent = t('needEmail'));
+  try { await auth.reset(email); $('#lMsg').textContent = t('resetSent', { email }); } catch (err) { $('#lErr').textContent = authErr(err); }
+});
+async function openProfile() {
+  if (st.code) return toast(t('leaveFirst'));
+  const u = auth.user, nm = accountName();
+  $('#pAvatar').innerHTML = safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer">` : esc((nm || '?').slice(0, 1).toUpperCase());
+  $('#pName').textContent = nm; $('#pEmail').textContent = u.email || '';
+  let s = null; try { s = await net.get(`users/${pid}/stats`); } catch {}
+  s ||= { games: 0, solved: 0, firsts: 0, turns: 0 };
+  const avg = s.solved ? (s.turns / s.solved).toFixed(1) : '–';
+  $('#statGrid').innerHTML = [['sGames', s.games], ['sSolved', s.solved], ['sFirsts', s.firsts], ['sAvg', avg]]
+    .map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('');
+  $('#dlgProfile').showModal();
+}
+$('#signOutBtn').addEventListener('click', async () => { $('#dlgProfile').close(); await auth.signOut(); profile = null; toast(t('signedOut')); });
+// Each signed-in player records their own result once per game. The database rules check every number
+// against the finished room (played in it, really solved, really first, +1 game only), so it can't be edited freely.
+async function recordStats() {
+  if (isGuest()) return;
+  const me = st.players[pid], g = st.game, path = `users/${pid}/stats`;
+  if (!me?.char || !g?.endedAt || !String(g.order || '').includes(',')) return;
+  const key = st.code + ':' + g.endedAt;
+  if (st.statsKey === key) return;
+  st.statsKey = key;
+  try {
+    let cur = await net.get(path);
+    if (!cur) { cur = { games: 0, solved: 0, firsts: 0, turns: 0, lastAt: 0, lastRoom: 'none' }; await net.set(path, cur); }
+    if (+g.endedAt <= +cur.lastAt) return;   // already counted
+    await net.set(path, { games: cur.games + 1, solved: cur.solved + (me.solved ? 1 : 0), firsts: cur.firsts + (+me.place === 1 ? 1 : 0),
+      turns: cur.turns + (me.solved ? (+me.turns || 0) : 0), lastAt: +g.endedAt, lastRoom: st.code });
+  } catch (e) { console.warn('stats not saved', e); }
+}
+
 /* ---------- language ---------- */
 function setModeTag() {
   if (!net) return;
@@ -748,7 +864,7 @@ function setModeTag() {
   $('#modeTag').title = net.mode === 'firebase' ? '' : t('modeLocalTip');
 }
 onLang(() => {
-  setModeTag(); renderRooms();
+  setModeTag(); renderRooms(); renderAuth(); if ($('#dlgLogin').open) syncLogin();
   if (st.code) { st.poolKey = ''; onState(); renderChat(); if ($('#dlgResult').open) showResults(); }
   if ($('#dlgCreate').open) { syncDialog(); renderChips(); renderPickList(); }
 });
@@ -757,16 +873,20 @@ onLang(() => {
 (async () => {
   mountLangButtons($('#langs'));
   applyI18n();
-  try { $('#nameIn').value = localStorage.getItem('agw-name') || ''; } catch {}
   loadData().then(() => { if (st.code) onState(); }).catch(e => toast(errText(e)));
   net = await createNet();
   setModeTag();
+  auth = await createAuth(net);
+  await auth.ready();
+  if (!auth.user) toast(t('aeNotAllowed'));   // anonymous sign-in is off in the Firebase console
+  auth.onChange(u => { if (!u) return; if (st.code && u.uid !== pid) return; pid = u.uid; loadProfile(); });
   net.on('roomIndex', v => { roomIndex = v || {}; renderRooms(); });
   setInterval(renderRooms, 30000);
   net.onConnected(c => { if (c && st.code && st.players[pid]) { net.set(R(`players/${pid}/online`), true); net.onDisconnect(R(`players/${pid}/online`), false); st.hostIdx = false; syncIndex(true); } });
   const h = location.hash.slice(1).toUpperCase();
   if (/^[A-Z0-9]{6}$/.test(h)) {
     $('#search').value = h; renderRooms();
+    await loadProfile();
     if ($('#nameIn').value.trim()) joinRoom(h); else toast(t('hashHint'));
   }
   $('#logo').addEventListener('click', e => { e.preventDefault(); });
