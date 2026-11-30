@@ -237,3 +237,35 @@ dialog{width:min(560px,calc(100vw - 24px))}
 .statGrid div{background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .statGrid b{display:block;font-size:24px;font-weight:600;color:var(--pink)}.statGrid span{font-size:12px;color:var(--soft)}
 @media(max-width:600px){.statGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.acctName{display:none}.acctBtn{padding:3px}}
+
+/* ---------- admin (GM) ---------- */
+.toast[popover]{inset:auto;left:50%;bottom:24px;margin:0;border:0;color:var(--bg);overflow:visible}
+.gm{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.04em;line-height:18px;
+  color:#4a3000;background:linear-gradient(135deg,#ffe58a,#f2b632 55%,#d88f12);border:1px solid #c98a12;box-shadow:0 0 0 1px #fff6 inset,0 1px 4px #f2b63266;white-space:nowrap}
+.tag .gm{font-size:10px;line-height:16px;margin-left:2px}
+.admBtn{font-size:18px;padding:4px 10px}
+.annBar{box-sizing:border-box;display:flex;align-items:center;gap:10px;margin:0 auto 12px;max-width:calc(1240px - 2 * max(4vw,16px));width:calc(100% - 2 * max(4vw,16px));padding:8px 12px;border-radius:14px;
+  background:linear-gradient(90deg,#fff3c4,#ffe1ec);color:#4a3000;border:2px solid #f2b632}
+.annBar p{margin:0;flex:1;overflow-wrap:anywhere;font-weight:500}.annBar button{border:0;background:none;cursor:pointer;min-width:36px;min-height:36px;color:inherit;font-size:16px}
+.banBar{margin:0 auto 12px;max-width:calc(1240px - 2 * max(4vw,16px));width:calc(100% - 2 * max(4vw,16px));box-sizing:border-box;padding:10px 14px;border-radius:14px;background:var(--no);color:#fff;font-weight:500}
+.admTabs{display:flex;gap:6px;flex-wrap:wrap}
+.admTabs button{min-height:40px;padding:4px 14px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-size:14px}
+.admTabs button[aria-selected=true]{border-color:var(--pink);background:var(--pink2)}
+.admBody{display:grid;gap:10px;max-height:min(60vh,560px);overflow:auto;padding-right:2px}
+.admBody textarea{width:100%;font:inherit;font-size:16px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--panel);color:var(--ink);resize:vertical}
+.admBar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
+.admRoom{border:2px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:8px}
+.admHead{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.admHead b{display:block;overflow-wrap:anywhere;font-weight:500}.admHead small{color:var(--soft);font-size:13px}.admHead .ico{font-size:20px}
+.admPlayers{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.admPlayers li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;border-radius:10px;background:var(--bg);font-size:14px}
+.admPlayers li small{color:var(--soft);display:block}
+.admActs{display:flex;gap:4px}.admActs button{border:0;background:none;cursor:pointer;min-height:32px;padding:0 8px;color:var(--grape);font-size:14px}
+.admActs .ban{color:var(--no);font-weight:600}
+.dangerBtn{color:var(--no);border-color:var(--no)}.dangerBtn.armed,.dangerFill{background:var(--no);border-color:var(--no);color:#fff}
+.dlgBtns.left{justify-content:flex-start}
+.uidRow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin:0;flex-wrap:wrap}
+.uidRow code{background:var(--bg);padding:2px 8px;border-radius:8px;font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
+.authWarn{color:var(--no)}
+@media(max-width:600px){.admHead{grid-template-columns:auto minmax(0,1fr) auto}.admHead [data-act=close]{grid-column:1/-1}}
+.admBar .btn{white-space:nowrap}

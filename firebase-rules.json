@@ -4,17 +4,17 @@
       ".read": true,
       "$code": {
         "info": {
-          ".write": "auth != null"
+          ".write": "auth != null && (!root.child('bans').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)"
         },
         "game": {
-          ".write": "auth != null"
+          ".write": "auth != null && (!root.child('bans').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)"
         },
         "chat": {
-          ".write": "auth != null"
+          ".write": "auth != null && (!root.child('bans').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)"
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && (auth.uid === $uid || root.child('rooms').child($code).child('info/host').val() === auth.uid)"
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (!root.child('bans').child(auth.uid).exists() && (auth.uid === $uid || root.child('rooms').child($code).child('info/host').val() === auth.uid)) || (auth.uid === $uid && !newData.exists()))"
           }
         }
       }
@@ -22,7 +22,7 @@
     "roomIndex": {
       ".read": true,
       "$code": {
-        ".write": "auth != null"
+        ".write": "auth != null && (!root.child('bans').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true || !newData.exists())"
       }
     },
     "users": {
@@ -36,6 +36,23 @@
           ".write": "auth != null && auth.uid === $uid && ( (!data.exists() && newData.child('games').val() === 0 && newData.child('solved').val() === 0 && newData.child('firsts').val() === 0 && newData.child('turns').val() === 0 && newData.child('lastAt').val() === 0 && newData.child('lastRoom').val() === 'none') || (data.exists() && auth.provider !== 'anonymous' && newData.child('lastRoom').isString() && newData.child('lastRoom').val().matches(/^[A-Z0-9]{6}$/) && root.child('rooms').child(newData.child('lastRoom').val()).child('info/status').val() === 'ended' && root.child('rooms').child(newData.child('lastRoom').val()).child('game/order').val().contains(',') && newData.child('lastAt').val() === root.child('rooms').child(newData.child('lastRoom').val()).child('game/endedAt').val() && newData.child('lastAt').val() > data.child('lastAt').val() && root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('char').exists() && newData.child('games').val() === data.child('games').val() + 1 && ((root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('solved').val() === true && newData.child('solved').val() === data.child('solved').val() + 1 && newData.child('turns').val() === data.child('turns').val() + root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('turns').val()) || (root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('solved').val() !== true && newData.child('solved').val() === data.child('solved').val() && newData.child('turns').val() === data.child('turns').val())) && ((root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('place').val() === 1 && newData.child('firsts').val() === data.child('firsts').val() + 1) || (root.child('rooms').child(newData.child('lastRoom').val()).child('players').child($uid).child('place').val() !== 1 && newData.child('firsts').val() === data.child('firsts').val()))) )"
         }
       }
+    },
+    "admins": {
+      ".read": true,
+      ".write": false
+    },
+    "bans": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !root.child('admins').child($uid).exists()",
+        ".validate": "newData.child('at').isNumber() && newData.child('name').isString() && newData.child('name').val().length <= 30 && (!newData.child('reason').exists() || (newData.child('reason').isString() && newData.child('reason').val().length <= 120))"
+      }
+    },
+    "announce": {
+      ".read": true,
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".validate": "newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && newData.child('until').isNumber() && newData.child('at').isNumber()"
     }
   }
 }

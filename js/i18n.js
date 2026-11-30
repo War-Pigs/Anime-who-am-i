@@ -158,6 +158,53 @@ const D = {
   }
 };
 
+// Admin (GM), bans, announcements, guest sign-in switched off.
+const X = {
+  th: {
+    anonOff: 'ตอนนี้ยังเล่นแบบแขกไม่ได้ (ยังไม่ได้เปิด Anonymous ใน Firebase) เข้าสู่ระบบก่อนนะ',
+    bannedMsg: 'บัญชีนี้ถูกแบน เข้าห้อง สร้างห้อง หรือแชทไม่ได้', bannedBar: '⛔ บัญชีนี้ถูกแอดมินแบน: เข้าห้อง สร้างห้อง และแชทไม่ได้', bannedBarR: '⛔ บัญชีนี้ถูกแอดมินแบน ({r}): เข้าห้อง สร้างห้อง และแชทไม่ได้',
+    closedGM: 'แอดมินปิดห้องนี้แล้ว', sKickedGM: '{name} ถูกแอดมินเชิญออกจากห้อง', sBanned: '{name} ถูกแอดมินแบน', uidCopied: 'คัดลอก UID แล้ว',
+    admPanel: 'แผงแอดมิน', admTabRooms: '🏠 ห้องทั้งหมด', admTabBans: '⛔ ผู้ถูกแบน', admTabAnn: '📢 ประกาศ',
+    admLoading: 'กำลังโหลด…', admNoPerm: 'ทำไม่ได้: เช็กว่าเผยแพร่ Rules ใหม่และตั้ง admins ใน Firebase แล้ว', admRoomCount: 'ห้องทั้งหมด {n} ห้อง (รวมห้องซ่อน)',
+    admReload: '🔄 โหลดใหม่', admPlayersN: '{n} คนออนไลน์', admJoin: 'เข้าห้อง', admClose: 'ปิดห้อง', admCloseSure: 'กดอีกครั้งเพื่อปิด', admOffline: 'ออฟไลน์',
+    admBan: 'แบน', admEmpty: 'ไม่มีผู้เล่น', admBanCount: 'ถูกแบน {n} บัญชี', admNoReason: 'ไม่ระบุเหตุผล', admUnban: 'ปลดแบน', admNoBans: 'ยังไม่มีใครถูกแบน',
+    admAnnText: 'ข้อความประกาศ', admAnnPh: 'เช่น คืนนี้ 2 ทุ่มปิดปรับปรุง 10 นาที', admAnnDur: 'แสดงนาน', admD10m: '10 นาที', admD1h: '1 ชั่วโมง', admDForever: 'จนกว่าจะลบ',
+    admPost: '📢 ประกาศ', admUnpost: 'ลบประกาศ', admAnnNow: 'ประกาศอยู่ตอนนี้: “{text}” (ถึง {until})', admAnnNone: 'ตอนนี้ไม่มีประกาศ',
+    admClosed: 'ปิดห้อง {code} แล้ว', admKickedT: 'เชิญออกแล้ว', admUnbanned: 'ปลดแบนแล้ว', admAnnEmpty: 'พิมพ์ข้อความก่อนนะ', admPosted: 'ประกาศแล้ว ทุกคนจะเห็นแถบด้านบน',
+    admBanWho: 'แบน {name} ไม่ให้เข้าห้อง สร้างห้อง และแชท', admBannedT: 'แบน {name} แล้ว', admBanTitle: '⛔ แบนผู้เล่น', admBanReason: 'เหตุผล (ไม่ใส่ก็ได้)',
+    admBanReasonPh: 'เช่น พูดจาไม่สุภาพ', admBanNote: 'ผู้เล่นจะถูกเชิญออกจากห้องทันที ปลดแบนได้ที่แท็บ “ผู้ถูกแบน”'
+  },
+  en: {
+    anonOff: 'Guest play is not available yet (Anonymous sign-in is off in Firebase). Please sign in.',
+    bannedMsg: 'This account is banned: no joining, creating rooms or chatting', bannedBar: '⛔ This account was banned by an admin: no joining, creating rooms or chatting', bannedBarR: '⛔ This account was banned by an admin ({r}): no joining, creating rooms or chatting',
+    closedGM: 'An admin closed this room', sKickedGM: '{name} was removed by an admin', sBanned: '{name} was banned by an admin', uidCopied: 'UID copied',
+    admPanel: 'Admin panel', admTabRooms: '🏠 All rooms', admTabBans: '⛔ Banned', admTabAnn: '📢 Announcement',
+    admLoading: 'Loading…', admNoPerm: 'Not allowed: check that the new Rules are published and admins is set in Firebase', admRoomCount: '{n} rooms (hidden ones included)',
+    admReload: '🔄 Reload', admPlayersN: '{n} online', admJoin: 'Join', admClose: 'Close room', admCloseSure: 'Tap again to close', admOffline: 'offline',
+    admBan: 'Ban', admEmpty: 'No players', admBanCount: '{n} banned accounts', admNoReason: 'No reason given', admUnban: 'Unban', admNoBans: 'Nobody is banned',
+    admAnnText: 'Announcement', admAnnPh: 'e.g. Maintenance tonight at 8 pm for 10 minutes', admAnnDur: 'Show for', admD10m: '10 minutes', admD1h: '1 hour', admDForever: 'Until removed',
+    admPost: '📢 Announce', admUnpost: 'Remove', admAnnNow: 'Live now: “{text}” (until {until})', admAnnNone: 'No announcement right now',
+    admClosed: 'Room {code} closed', admKickedT: 'Removed', admUnbanned: 'Unbanned', admAnnEmpty: 'Type a message first', admPosted: 'Posted: everyone sees the bar at the top',
+    admBanWho: 'Ban {name} from joining, creating rooms and chatting', admBannedT: '{name} banned', admBanTitle: '⛔ Ban player', admBanReason: 'Reason (optional)',
+    admBanReasonPh: 'e.g. rude language', admBanNote: 'They are removed from the room at once. Unban them in the “Banned” tab.'
+  },
+  ja: {
+    anonOff: 'ゲストではまだ遊べません（Firebase で匿名ログインが無効）。ログインしてね',
+    bannedMsg: 'このアカウントは BAN されています。入室・ルーム作成・チャットはできません', bannedBar: '⛔ このアカウントは管理者に BAN されました：入室・ルーム作成・チャット不可', bannedBarR: '⛔ このアカウントは管理者に BAN されました（{r}）：入室・ルーム作成・チャット不可',
+    closedGM: '管理者がこのルームを閉じました', sKickedGM: '{name} が管理者に外されました', sBanned: '{name} が管理者に BAN されました', uidCopied: 'UID をコピーしました',
+    admPanel: '管理パネル', admTabRooms: '🏠 全ルーム', admTabBans: '⛔ BAN 一覧', admTabAnn: '📢 お知らせ',
+    admLoading: '読み込み中…', admNoPerm: 'できません：新しい Rules の公開と Firebase の admins 設定を確認してね', admRoomCount: '全 {n} ルーム（非表示も含む）',
+    admReload: '🔄 再読み込み', admPlayersN: '{n} 人オンライン', admJoin: '入る', admClose: 'ルームを閉じる', admCloseSure: 'もう一度押すと閉じる', admOffline: 'オフライン',
+    admBan: 'BAN', admEmpty: 'プレイヤーなし', admBanCount: 'BAN 中 {n} 件', admNoReason: '理由なし', admUnban: '解除', admNoBans: 'BAN 中の人はいません',
+    admAnnText: 'お知らせの内容', admAnnPh: '例：今夜20時から10分間メンテナンス', admAnnDur: '表示時間', admD10m: '10分', admD1h: '1時間', admDForever: '削除するまで',
+    admPost: '📢 お知らせする', admUnpost: '削除', admAnnNow: '表示中：「{text}」（{until} まで）', admAnnNone: '今はお知らせがありません',
+    admClosed: 'ルーム {code} を閉じました', admKickedT: '外しました', admUnbanned: '解除しました', admAnnEmpty: 'まず文章を入力してね', admPosted: 'お知らせしました。全員の画面上部に表示されます',
+    admBanWho: '{name} を BAN（入室・ルーム作成・チャット不可）', admBannedT: '{name} を BAN しました', admBanTitle: '⛔ プレイヤーを BAN', admBanReason: '理由（任意）',
+    admBanReasonPh: '例：暴言', admBanNote: 'すぐにルームから外されます。解除は「BAN 一覧」タブから'
+  }
+};
+for (const l in X) Object.assign(D[l], X[l]);
+
 function pickLang() {
   try { const s = localStorage.getItem('agw-lang'); if (D[s]) return s; } catch {}
   const n = (navigator.language || '').toLowerCase();

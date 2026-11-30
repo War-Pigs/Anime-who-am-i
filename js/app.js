@@ -1,7 +1,8 @@
-import { createNet } from './net.js?v=14';
-import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=14';
-import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=14';
-import { createAuth } from './auth.js?v=14';
+import { createNet } from './net.js?v=15';
+import { loadData, poolSize, rollCharacters, searchAnime, animeByIds, searchCharacters, findCharacter, isCorrectGuess } from './anime.js?v=15';
+import { t, th, applyI18n, onLang, mountLangButtons } from './i18n.js?v=15';
+import { createAuth } from './auth.js?v=15';
+import { createAdmin } from './admin.js?v=15';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +13,7 @@ const MAX_PICKS = 50;
 const SP = { idle: { cx: 253, cb: 233 }, yes: { cx: 312, cb: 218 }, no: { cx: 259, cb: 245 } }, SH = 862;
 for (const p in SP) { const i = new Image(); i.src = `img/${p}.webp`; }
 
-let net, auth, profile = null;
+let net, auth, adm, profile = null, authReady = false;
 let pid = null;   // = the signed-in uid (guests get an anonymous account), set once auth is ready
 const st = { code: null, info: null, players: {}, game: null, chat: {}, unsubs: [], seenRx: {}, timers: {}, lastStatus: null,
   hostIdx: false, idxSig: '', idxAt: 0, offSince: {}, joined: false, leaving: false, chatSeen: null, poolKey: '' };
@@ -20,7 +21,12 @@ let roomIndex = {};
 
 /* ---------- helpers ---------- */
 let toastT;
-function toast(m) { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2800); }
+function toast(m) {   // a popover, so it shows above open dialogs too
+  const el = $('#toast'); el.textContent = m; clearTimeout(toastT);
+  try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch {}
+  requestAnimationFrame(() => el.classList.add('show'));
+  toastT = setTimeout(() => { el.classList.remove('show'); toastT = setTimeout(() => { try { el.hidePopover(); } catch {} }, 300); }, 2800);
+}
 const errText = e => (e?.code ? t(e.code, e.params) : e?.message || 'Error');
 async function hash(s) {
   if (crypto?.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
@@ -38,7 +44,8 @@ function guestName() {
 }
 const isGuest = () => !auth?.user || auth.user.anon;
 function requireName() {
-  if (!pid) { toast(t('authWait')); return null; }
+  if (!pid) { if (authReady && !auth?.user) { toast(t('anonOff')); openLogin(); } else toast(t('authWait')); return null; }
+  if (adm?.banned()) { toast(t('bannedMsg')); return null; }
   if (isGuest()) return guestName();
   const n = $('#nameIn').value.trim().slice(0, 12);
   if (!n) { toast(t('needName')); $('#nameIn').focus(); return null; }
@@ -47,6 +54,9 @@ function requireName() {
 const say = (type, extra = {}) => net.push(R('chat'), { pid, name: myName(), type, ts: Date.now(), ...extra });
 // System lines are stored as a key + params so each viewer reads them in their own language.
 const sys = (k, p = {}) => net.push(R('chat'), { type: 'sys', k, p, ts: Date.now() });
+// Name with marks: 👑 host before, ✓ account and ⚜ GM after.
+const nameTag = (k, p, you = true) => `${k === st.info?.host ? '👑 ' : ''}${esc(p?.name)}${p?.acct ? ' ✓' : ''}${adm?.badge(k) || ''}${you && k === pid ? ' ' + esc(t('you')) : ''}`;
+const canKick = k => k !== pid && !adm?.isAdmin(k) && (amHost() || adm?.me());
 const picksOf = i => (i?.mode === 'pick' && i.picks ? String(i.picks).split(',').filter(Boolean) : []);
 const optsOf = i => ({ from: +i.from || 1, to: +i.to || 50, mainOnly: !!i.mainOnly, picks: picksOf(i), pickMode: i.mode === 'pick', per: +i.perAnime || 0 });
 const poolText = i => (i.mode === 'pick' ? t('pickS', { n: i.pickCount ?? picksOf(i).length }) : t('topS', { a: i.from, b: i.to }));
@@ -214,8 +224,8 @@ async function joinRoom(code, created = false) {
   if (!created && !mine) {
     if (!others.length) return toast(t('noOne'));
     if (info.status !== 'lobby') return toast(t('isPlaying'));
-    if (others.length >= info.max) return toast(t('isFull'));
-    if (info.passHash && !(await askPass(code, info.passHash))) return;
+    if (others.length >= info.max && !adm.me()) return toast(t('isFull'));
+    if (info.passHash && !adm.me() && !(await askPass(code, info.passHash))) return;
   }
   const taken = new Set(Object.entries(players).filter(([k]) => k !== pid).map(([, p]) => p?.name));
   let nm = mine?.name || name, i = 2;
@@ -232,7 +242,7 @@ function enter(code) {
   history.replaceState(null, '', '#' + code);
   $('#stage').innerHTML = ''; $('#lobbyStage').innerHTML = ''; $('#chatLog').innerHTML = '';
   st.unsubs = [
-    net.on(R('info'), v => { if (!v) return leaveLocal(t('closed')); st.info = v; onState(); }),
+    net.on(R('info'), v => { if (!v) return leaveLocal(t('closed')); if (v.closed) return leaveLocal(t('closedGM')); st.info = v; onState(); }),
     net.on(R('players'), v => {
       st.players = v || {};
       if (st.players[pid]) st.joined = true; else if (st.joined && !st.leaving) return leaveLocal(t('kicked'));
@@ -287,7 +297,13 @@ function hostDuties() {
       .then(v => { if (v === pid) sys('sNewHost', { name: myName() }); });
   }
   if (!amHost()) { st.hostIdx = false; return; }
-  const now = Date.now();
+  const now = Date.now(), g = st.game;
+  if (info.status === 'playing' && g?.turn && !P[g.turn] && st.skipFor !== g.turn) {   // kicked/banned on their turn
+    st.skipFor = g.turn;
+    const nx = nextTurn(g.turn);
+    net.update(`rooms/${st.code}`, nx ? { 'game/turn': nx } : { 'info/status': 'ended', 'game/endedAt': Date.now() })
+      .then(() => sys(nx ? 'sTurn' : 'sAllDone', { name: P[nx]?.name }));
+  }
   if (info.status === 'lobby') {
     for (const [k, p] of Object.entries(P)) {
       if (k === pid || !p || p.online !== false) { delete st.offSince[k]; continue; }
@@ -341,14 +357,17 @@ async function renderPoolBox() {
 function renderLobby() {
   const info = st.info, list = online();
   $('#pCount').textContent = `${list.length}/${info.max}`;
-  $('#pList').innerHTML = list.map(([k, p]) => `<li><span>${k === info.host ? '👑 ' : ''}${esc(p.name)}${p.acct ? ' ✓' : ''}${k === pid ? ' ' + esc(t('you')) : ''}</span>${amHost() && k !== pid ? `<button data-kick="${esc(k)}" aria-label="${esc(t('kickAria', { name: p.name }))}">${esc(t('kick'))}</button>` : ''}</li>`).join('');
+  $('#pList').innerHTML = list.map(([k, p]) => `<li><span>${nameTag(k, p)}</span>${canKick(k) ? `<button data-kick="${esc(k)}" aria-label="${esc(t('kickAria', { name: p.name }))}">${esc(t('kick'))}</button>` : ''}</li>`).join('');
   const cap = poolSize(optsOf(info)), short = cap !== null && cap < list.length;
   $('#startBtn').hidden = !amHost(); $('#settingsBtn').hidden = !amHost();
   $('#startBtn').disabled = list.length < 2 || short;
   $('#startNote').textContent = short ? t('notEnough', { n: list.length, c: cap }) : amHost() ? t(list.length < 2 ? 'needMore' : 'ready') : t('waitHost');
   renderStage($('#lobbyStage'), list.map(([k, p]) => ({ k, p })), 'lobby');
 }
-$('#pList').addEventListener('click', e => { const b = e.target.closest('[data-kick]'); if (b && amHost()) { const n = st.players[b.dataset.kick]?.name; net.remove(R(`players/${b.dataset.kick}`)); sys('sKicked', { name: n }); } });
+$('#pList').addEventListener('click', e => {
+  const b = e.target.closest('[data-kick]'); if (!b || !canKick(b.dataset.kick)) return;
+  const n = st.players[b.dataset.kick]?.name; net.remove(R(`players/${b.dataset.kick}`)); sys(amHost() ? 'sKicked' : 'sKickedGM', { name: n });
+});
 
 function renderGame() {
   const info = st.info, g = st.game || {}, P = st.players, status = info.status;
@@ -402,7 +421,7 @@ function renderStage(el, list, mode, turn) {
     const card = slot.querySelector('.card');
     if (slot.dataset.ck !== ck) {
       setCardInfo(card, ck.startsWith('c') ? c : null, ck === 'qo'); const flip = slot.dataset.ck === 'qo' && ck.startsWith('c') && k === pid; slot.dataset.ck = ck; card.innerHTML = html; card.classList.remove('flip'); if (flip) { void card.offsetWidth; card.classList.add('flip'); } }
-    slot.querySelector('.tag').textContent = (k === st.info?.host ? '👑 ' : '') + p.name + (p.acct ? ' ✓' : '') + (k === pid ? ' ' + t('you') : '');
+    slot.querySelector('.tag').innerHTML = nameTag(k, p);
     slot.classList.toggle('me', k === pid);
     slot.classList.toggle('turn', mode === 'playing' && turn === k);
     slot.classList.toggle('solved', !!p.solved);
@@ -530,9 +549,10 @@ function renderChat() {
   const RX = { yes: `<span class="pill yes">✓ ${esc(t('yes'))}</span>`, no: `<span class="pill no">✗ ${esc(t('no'))}</span>`, maybe: `<span class="pill maybe">? ${esc(t('maybe'))}</span>` };
   log.innerHTML = items.map(([, m]) => {
     if (m.type === 'sys') return `<div class="msg sys">${esc(m.k ? t(m.k, m.p || {}) : m.text)}</div>`;
-    if (RX[m.type]) return `<div class="msg react"><b>${esc(m.name)}</b>${RX[m.type]}</div>`;
-    if (m.type === 'guess') return `<div class="msg guess${m.ok ? ' ok' : ''}">${safeUrl(m.img) ? `<img src="${esc(safeUrl(m.img))}" alt="" ${infoAttrs({ name: m.text, img: m.img, anime: m.ganime })}>` : ''}<span><b>${esc(m.name)}</b> ${esc(t('guessed'))} <b>${esc(m.text)}</b>${m.ganime ? `<small>${esc(m.ganime)}</small>` : ''}<em>${esc(t(m.ok ? 'correct' : 'wrong'))}</em></span></div>`;
-    return `<div class="msg"><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`;
+    const gm = adm?.badge(m.pid) || '';
+    if (RX[m.type]) return `<div class="msg react"><b>${esc(m.name)}</b>${gm}${RX[m.type]}</div>`;
+    if (m.type === 'guess') return `<div class="msg guess${m.ok ? ' ok' : ''}">${safeUrl(m.img) ? `<img src="${esc(safeUrl(m.img))}" alt="" ${infoAttrs({ name: m.text, img: m.img, anime: m.ganime })}>` : ''}<span><b>${esc(m.name)}</b>${gm} ${esc(t('guessed'))} <b>${esc(m.text)}</b>${m.ganime ? `<small>${esc(m.ganime)}</small>` : ''}<em>${esc(t(m.ok ? 'correct' : 'wrong'))}</em></span></div>`;
+    return `<div class="msg"><b>${esc(m.name)}</b>${gm}<b>:</b> ${esc(m.text)}</div>`;
   }).join('');
   if (near || st.chatSeen === null) log.scrollTop = log.scrollHeight;
   const firstLoad = st.chatSeen === null; st.chatSeen ??= new Set();
@@ -550,6 +570,7 @@ function bubble(k, text) {
 $('#chatForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#chatIn').value.trim().slice(0, 120); if (!v || !st.code) return;
+  if (adm.banned()) return toast(t('bannedMsg'));
   $('#chatIn').value = ''; say('msg', { text: v });
 });
 let rxAt = 0;
@@ -690,7 +711,7 @@ function showResults() {
   const P = st.players;
   const list = Object.entries(P).filter(([k, p]) => okKey(k) && p?.char)
     .sort((a, b) => (a[1].place || 99) - (b[1].place || 99) || (a[1].turns || 0) - (b[1].turns || 0));
-  $('#resultList').innerHTML = list.map(([k, p]) => `<li><div class="res">${safeUrl(p.char.img) ? `<img src="${esc(safeUrl(p.char.img))}" alt="" ${infoAttrs(p.char)}>` : ''}<div><b>${esc(p.name)}${k === pid ? ' ' + esc(t('you')) : ''}</b> ${esc(t('isChar'))} <b>${esc(p.char.name)}</b><small>${esc(p.char.anime)} · Top #${+p.char.rank || '?'} · ${esc(p.solved ? t('resSolved', { place: +p.place, turns: +p.turns || 0 }) : t('resNot'))}</small></div></div></li>`).join('');
+  $('#resultList').innerHTML = list.map(([k, p]) => `<li><div class="res">${safeUrl(p.char.img) ? `<img src="${esc(safeUrl(p.char.img))}" alt="" ${infoAttrs(p.char)}>` : ''}<div><b>${esc(p.name)}${k === pid ? ' ' + esc(t('you')) : ''}</b>${adm?.badge(k) || ''} ${esc(t('isChar'))} <b>${esc(p.char.name)}</b><small>${esc(p.char.anime)} · Top #${+p.char.rank || '?'} · ${esc(p.solved ? t('resSolved', { place: +p.place, turns: +p.turns || 0 }) : t('resNot'))}</small></div></div></li>`).join('');
   $('#againBtn').hidden = !amHost();
   if (!$('#dlgResult').open) $('#dlgResult').showModal();
 }
@@ -769,13 +790,19 @@ async function loadProfile() {
 function renderAuth() {
   const u = auth?.user, box = $('#authBox'); if (!box) return;
   const busy = !!st.code;
-  if (!u) { box.innerHTML = ''; return; }
+  const inp = $('#nameIn');
+  if (!u) {   // anonymous sign-in failed (switched off in Firebase): still offer signing in
+    box.innerHTML = `<button id="loginBtn" class="btn small primary" ${busy ? 'disabled' : ''}>${esc(t('login'))}</button>`;
+    if (!authReady) return;
+    inp.value = ''; inp.readOnly = true;
+    $('#nameNote').innerHTML = `<span class="authWarn">${esc(t('anonOff'))}</span> <button type="button" class="linkBtn" data-login>${esc(t('login'))}</button>`;
+    return;
+  }
   if (u.anon) box.innerHTML = `<button id="loginBtn" class="btn small primary" ${busy ? 'disabled' : ''} title="${esc(busy ? t('leaveFirst') : '')}">${esc(t('login'))}</button>`;
   else {
     const nm = accountName(), av = safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer">` : esc((nm || '?').slice(0, 1).toUpperCase());
     box.innerHTML = `<button id="profileBtn" class="acctBtn" ${busy ? 'disabled' : ''} title="${esc(busy ? t('leaveFirst') : t('profile'))}"><span class="avatar">${av}</span><span class="acctName">${esc(nm)}</span></button>`;
   }
-  const inp = $('#nameIn');
   if (u.anon) { inp.value = guestName(); inp.readOnly = true; $('#nameNote').innerHTML = `${esc(t('guestNote'))} <button type="button" class="linkBtn" data-login ${busy ? 'disabled' : ''}>${esc(t('login'))}</button>`; }
   else { if (inp.readOnly || !inp.value) inp.value = accountName(); inp.readOnly = false; $('#nameNote').textContent = ''; }
 }
@@ -800,6 +827,7 @@ function syncLogin() {
 function openLogin() {
   if (st.code) return toast(t('leaveFirst'));
   $('#lErr').textContent = ''; $('#lMsg').textContent = ''; syncLogin();
+  const g = window.AUTH_GOOGLE === true; $('#googleBtn').hidden = !g; $('#dlgLogin .orLine').hidden = !g;
   $('#dlgLogin').showModal();
 }
 lf.addEventListener('change', syncLogin);
@@ -830,7 +858,7 @@ async function openProfile() {
   if (st.code) return toast(t('leaveFirst'));
   const u = auth.user, nm = accountName();
   $('#pAvatar').innerHTML = safeUrl(u.photo) ? `<img src="${esc(safeUrl(u.photo))}" alt="" referrerpolicy="no-referrer">` : esc((nm || '?').slice(0, 1).toUpperCase());
-  $('#pName').textContent = nm; $('#pEmail').textContent = u.email || '';
+  $('#pName').textContent = nm; $('#pEmail').textContent = u.email || ''; $('#pUid').textContent = u.uid;
   let s = null; try { s = await net.get(`users/${pid}/stats`); } catch {}
   s ||= { games: 0, solved: 0, firsts: 0, turns: 0 };
   const avg = s.solved ? (s.turns / s.solved).toFixed(1) : '–';
@@ -838,6 +866,7 @@ async function openProfile() {
     .map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('');
   $('#dlgProfile').showModal();
 }
+$('#uidCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(auth.user.uid); toast(t('uidCopied')); } catch { toast(auth.user.uid); } });
 $('#signOutBtn').addEventListener('click', async () => { $('#dlgProfile').close(); await auth.signOut(); profile = null; toast(t('signedOut')); });
 // Each signed-in player records their own result once per game. The database rules check every number
 // against the finished room (played in it, really solved, really first, +1 game only), so it can't be edited freely.
@@ -864,7 +893,7 @@ function setModeTag() {
   $('#modeTag').title = net.mode === 'firebase' ? '' : t('modeLocalTip');
 }
 onLang(() => {
-  setModeTag(); renderRooms(); renderAuth(); if ($('#dlgLogin').open) syncLogin();
+  setModeTag(); renderRooms(); renderAuth(); adm?.rerender(); if ($('#dlgLogin').open) syncLogin();
   if (st.code) { st.poolKey = ''; onState(); renderChat(); if ($('#dlgResult').open) showResults(); }
   if ($('#dlgCreate').open) { syncDialog(); renderChips(); renderPickList(); }
 });
@@ -876,10 +905,17 @@ onLang(() => {
   loadData().then(() => { if (st.code) onState(); }).catch(e => toast(errText(e)));
   net = await createNet();
   setModeTag();
+  adm = createAdmin({ net, $, esc, toast, getPid: () => pid, joinRoom: c => joinRoom(c), onChange: why => {
+    if (why === 'ban' && adm.banned() && st.code) {   // banned while in a room: step out
+      const code = st.code; st.leaving = true; net.remove(`rooms/${code}/players/${pid}`).catch(() => {}); leaveLocal(t('bannedMsg'));
+    }
+    if (st.code) { onState(); renderChat(); }
+  } });
   auth = await createAuth(net);
   await auth.ready();
-  if (!auth.user) toast(t('aeNotAllowed'));   // anonymous sign-in is off in the Firebase console
-  auth.onChange(u => { if (!u) return; if (st.code && u.uid !== pid) return; pid = u.uid; loadProfile(); });
+  authReady = true;
+  if (!auth.user) { renderAuth(); toast(t('anonOff')); }   // anonymous sign-in is off in the Firebase console
+  auth.onChange(u => { if (st.code && u?.uid !== pid) return; pid = u?.uid || null; adm.watchMe(pid); loadProfile(); });
   net.on('roomIndex', v => { roomIndex = v || {}; renderRooms(); });
   setInterval(renderRooms, 30000);
   net.onConnected(c => { if (c && st.code && st.players[pid]) { net.set(R(`players/${pid}/online`), true); net.onDisconnect(R(`players/${pid}/online`), false); st.hostIdx = false; syncIndex(true); } });

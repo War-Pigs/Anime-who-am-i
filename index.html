@@ -6,18 +6,21 @@
 <title>Anime Guess Who I Am</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=14">
-<script src="config.js?v=14"></script>
+<link rel="stylesheet" href="style.css?v=15">
+<script src="config.js?v=15"></script>
 </head>
 <body>
 <header class="top">
   <a class="logo" href="#" id="logo"><span class="q">?</span> Anime Guess Who I Am</a>
   <div class="topRight">
     <span id="modeTag" class="mode"></span>
+    <button type="button" id="adminBtn" class="btn small admBtn" hidden data-i18n-title="admPanel" data-i18n-aria="admPanel">🛡️</button>
     <div id="authBox" class="authBox"></div>
     <div id="langs" class="langs" role="group" aria-label="Language"></div>
   </div>
 </header>
+<div id="annBar" class="annBar" role="status" hidden><span aria-hidden="true">📢</span><p></p><button type="button" id="annClose" data-i18n-aria="close">✕</button></div>
+<div id="banBar" class="banBar" role="alert" hidden></div>
 
 <main>
   <section id="vHome">
@@ -225,11 +228,35 @@
     <h4 data-i18n="stats"></h4>
     <div id="statGrid" class="statGrid"></div>
     <p class="note" data-i18n="statsNote"></p>
+    <p class="uidRow"><span>UID</span><code id="pUid"></code><button type="button" id="uidCopy" class="btn small" data-i18n="noteCopy"></button></p>
     <div class="dlgBtns"><button type="button" id="signOutBtn" class="btn ghost" data-i18n="signOut"></button><button type="button" class="btn primary" data-close data-i18n="close"></button></div>
   </div>
 </dialog>
 
-<div id="toast" class="toast" role="status"></div>
-<script type="module" src="js/app.js?v=14"></script>
+<dialog id="dlgAdmin" class="wide">
+  <div class="dlg">
+    <h3>🛡️ <span data-i18n="admPanel"></span></h3>
+    <div id="admTabs" class="admTabs" role="tablist">
+      <button type="button" role="tab" data-tab="rooms" data-i18n="admTabRooms"></button>
+      <button type="button" role="tab" data-tab="bans" data-i18n="admTabBans"></button>
+      <button type="button" role="tab" data-tab="ann" data-i18n="admTabAnn"></button>
+    </div>
+    <div id="admBody" class="admBody"></div>
+    <div class="dlgBtns"><button type="button" class="btn primary" data-close data-i18n="close"></button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgBan">
+  <form id="banForm" method="dialog" class="dlg">
+    <h3 data-i18n="admBanTitle"></h3>
+    <p id="banWho"></p>
+    <label class="fld"><span data-i18n="admBanReason"></span><input id="banReason" maxlength="120" data-i18n-ph="admBanReasonPh"></label>
+    <p class="note" data-i18n="admBanNote"></p>
+    <div class="dlgBtns"><button type="button" class="btn ghost" data-close data-i18n="cancel"></button><button class="btn primary dangerFill" data-i18n="admBan"></button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" popover="manual"></div>
+<script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>

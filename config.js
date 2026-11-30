@@ -9,3 +9,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "987687363266",
   appId: "1:987687363266:web:5ba3904704d5c306e6915b"
 };
+
+// ปุ่ม "เข้าสู่ระบบด้วย Google": เปลี่ยนเป็น true หลังเปิด Google ใน Firebase Console แล้ว
+window.AUTH_GOOGLE = false;

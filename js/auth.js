@@ -12,7 +12,10 @@ async function firebaseAuth(net) {
   const shape = u => u && { uid: u.uid, anon: u.isAnonymous, name: u.displayName || '', photo: u.photoURL || '', email: u.email || '' };
   const readyP = new Promise(r => { ready = r; });
   F.onAuthStateChanged(auth, async u => {
-    if (!u) { try { await F.signInAnonymously(auth); } catch (e) { console.error(e); ready(); } return; }
+    if (!u) {   // no account: sign in silently as a guest. If guests are switched off, stay signed out (null).
+      try { await F.signInAnonymously(auth); } catch (e) { console.error(e); user = null; ready(); subs.forEach(f => f(null)); }
+      return;
+    }
     user = shape(u); ready(); subs.forEach(f => f(user));
   });
   // After a guest account is upgraded, get a fresh ID token at once: the database rules read the sign-in
@@ -22,7 +25,7 @@ async function firebaseAuth(net) {
     mode: 'firebase',
     ready: () => readyP.then(() => user),
     get user() { return user; },
-    onChange(f) { subs.add(f); if (user) f(user); return () => subs.delete(f); },
+    onChange(f) { subs.add(f); f(user); return () => subs.delete(f); },
     async google() {
       const p = new F.GoogleAuthProvider(), cur = auth.currentUser;
       if (cur?.isAnonymous) {
